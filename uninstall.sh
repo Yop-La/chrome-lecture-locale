@@ -8,9 +8,9 @@ command -v python3 >/dev/null || { echo "python3 est introuvable." >&2; exit 1; 
 python3 "$DIR/slack/slack-chrome.py" uninstall --browsers "$BROWSERS"
 python3 "$DIR/drive/drive-chrome.py" uninstall --browsers "$BROWSERS"
 
-for name in slack-search slack-thread drive-search drive-read; do
+for name in chrome-pilotage slack-search slack-thread drive-search drive-read; do
   target="$HOME/.claude/skills/$name"
-  if [ -f "$target/.chrome-lecture-locale" ]; then
+  if [ -f "$target/.claude-chrome-toolkit" ]; then
     rm -rf "$target"
     echo "Skill retirée : $target"
   fi

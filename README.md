@@ -1,12 +1,16 @@
-# chrome-lecture-locale
+# claude-chrome-toolkit
 
 Français | [English](#english)
 
-Lire Slack et Google Drive depuis le terminal (et depuis Claude Code), en réutilisant la session déjà ouverte dans ton navigateur. Aucun jeton à copier, aucune application à déclarer chez un administrateur.
+Trois outils pour que Claude Code (ou ton terminal) travaille avec **ta session de navigateur déjà connectée**, sans jeton à copier et sans application à déclarer chez un administrateur :
+
+1. **Pilotage du navigateur** : Claude ouvre des pages, clique et lit des interfaces web (guide dans [`pilotage/`](pilotage/README.md)).
+2. **Lecture de Slack** : recherche et lecture de messages, en lecture seule (`slack/`).
+3. **Lecture de Google Drive** : expérimental (`drive/`).
 
 ## Avertissement important
 
-- Ce projet utilise **la session personnelle de ton navigateur** et les **API internes, non documentées**, de Slack et de Google Drive. Ce n'est pas un usage officiel. Il peut casser sans préavis.
+- Ce projet utilise **la session personnelle de ton navigateur** (pilotage) et les **API internes, non documentées**, de Slack et de Google Drive. Ce n'est pas un usage officiel. Il peut casser sans préavis.
 - **À utiliser seulement là où ton entreprise et les conditions d'utilisation du service le permettent.** Il peut contourner des contrôles mis en place par les administrateurs. C'est à toi de vérifier, tu en portes la responsabilité.
 - Aucun jeton n'est stocké ni écrit sur disque. Le jeton de session et les cookies restent dans l'onglet. Le terminal reçoit seulement les réponses.
 - Les extensions ont accès à ta session dans les onglets Slack ou Drive. Ne charge que du code que tu as relu. Le code est court : lis-le.
@@ -16,15 +20,30 @@ Lire Slack et Google Drive depuis le terminal (et depuis Claude Code), en réuti
 
 | Partie | Statut |
 |---|---|
+| `pilotage/` : serveur MCP `chrome-devtools` en `--autoConnect`, guide, script de vérification, skill `chrome-pilotage` | Utilisé sur macOS avec Chrome (déblocage de confidentialité inclus). Linux et autres navigateurs : non testés |
 | `slack/` : recherche, thread, historique d'un canal, fichiers. **Lecture seule**, aucune méthode d'écriture n'existe dans le code | Utilisé au quotidien sur macOS avec Chrome |
 | `drive/` : recherche, métadonnées, liste de dossier, lecture (Doc, Sheet, Slides), téléchargement | **Expérimental.** Pas encore validé contre Google : lance d'abord `probe` |
 | `drive/` : écriture (créer, renommer, déplacer, copier, corbeille, remplacer) | **Désactivée par défaut et non testée.** Il faut `--ecriture` et un « oui » tapé au terminal. Pas de suppression définitive ni de partage |
-| `skills/` : 4 skills Claude Code (`slack-search`, `slack-thread`, `drive-search`, `drive-read`), en français | Utilisés pour Slack. Drive : expérimental |
+| `skills/` : 5 skills Claude Code (`chrome-pilotage`, `slack-search`, `slack-thread`, `drive-search`, `drive-read`), en français | Utilisés pour Slack. Drive : expérimental |
 
 Systèmes : macOS (testé), Linux (chemins prévus, **non testé**), Windows : **non pris en charge** (il faudrait enregistrer le pont dans le registre et remplacer les tubes nommés Unix, ce qui n'est pas fait).
 Navigateurs : Chrome (testé). Chromium, Edge, Brave, Arc, Vivaldi : chemins prévus, non testés.
 
-## Comment ça marche
+## 1. Pilotage du navigateur (le plus utile)
+
+Claude pilote ton navigateur grâce au serveur MCP [`chrome-devtools-mcp`](https://github.com/ChromeDevTools/chrome-devtools-mcp), avec tes connexions déjà ouvertes. En bref :
+
+```bash
+claude mcp add chrome-devtools --scope user -- npx -y chrome-devtools-mcp@latest --autoConnect
+# dans le navigateur : chrome://inspect/#remote-debugging, activer le débogage distant
+# macOS : autoriser ton terminal à accéder aux données de Chrome (voir le guide), relancer le terminal
+./pilotage/check.sh                  # vérification en lecture seule
+./install.sh --pilotage              # installe la skill chrome-pilotage (méthode et règles de sécurité)
+```
+
+Règles : nouvel onglet seulement, lecture seule par défaut, jamais de mot de passe saisi. Les réglages macOS restent à faire par toi : rien n'est contourné ni automatisé. Guide complet, déblocage macOS pas à pas et dépannage : [`pilotage/README.md`](pilotage/README.md).
+
+## 2 et 3. Lecture de Slack et de Drive : comment ça marche
 
 1. Le script Python envoie la demande à un pont local (tube nommé réservé à ton compte).
 2. Le pont la transmet à l'extension par Native Messaging. Seule l'extension dont tu donnes l'identifiant peut l'ouvrir.
@@ -33,14 +52,14 @@ Navigateurs : Chrome (testé). Chromium, Edge, Brave, Arc, Vivaldi : chemins pr�
 
 Les opérations autorisées sont une liste fixe dans `slack/extension/worker.js` et `drive/extension/worker.js`.
 
-## Installation (macOS ou Linux)
+## Installation de Slack et Drive (macOS ou Linux)
 
 Prérequis : `python3` (3.9 ou plus), un navigateur basé sur Chromium, optionnellement Claude Code pour les skills.
 
 1. Clone le dépôt et ne le déplace plus ensuite :
    ```bash
-   git clone https://github.com/Yop-La/chrome-lecture-locale.git
-   cd chrome-lecture-locale
+   git clone https://github.com/Yop-La/claude-chrome-toolkit.git
+   cd claude-chrome-toolkit
    ```
 2. Dans le navigateur : `chrome://extensions`, active le **Mode développeur**, **Charger l'extension non empaquetée**, choisis `slack/extension` (et/ou `drive/extension`). Copie l'identifiant (32 lettres) de chaque extension.
 3. Enregistre le pont et installe les skills :
@@ -103,7 +122,23 @@ MIT. Aucune garantie. Projet non affilié à Slack, Google ni Anthropic.
 <a id="english"></a>
 # English
 
-Read Slack and Google Drive from the terminal (and from Claude Code) by reusing the session already open in your browser. No token to copy, no app to register with an admin.
+Three tools so Claude Code (or your terminal) works with **your already signed-in browser session**, with no token to copy and no app to register with an admin:
+
+1. **Browser control**: Claude opens pages, clicks and reads web UIs (guide in [`pilotage/`](pilotage/README.md), written in French).
+2. **Slack reading**: search and read messages, read-only (`slack/`).
+3. **Google Drive reading**: experimental (`drive/`).
+
+### Browser control, quick start
+
+```bash
+claude mcp add chrome-devtools --scope user -- npx -y chrome-devtools-mcp@latest --autoConnect
+# in the browser: chrome://inspect/#remote-debugging and enable remote debugging
+# macOS: allow your terminal app to access Chrome data (System Settings > Privacy & Security > Files and Folders, or Full Disk Access), quit and reopen the terminal
+./pilotage/check.sh        # read-only check
+./install.sh --pilotage    # installs the chrome-pilotage skill (method and safety rules)
+```
+
+Rules: new tab only, read-only by default, never type passwords. Nothing bypasses macOS protections: the settings steps are yours to do. Tested on macOS with Chrome only. A browser profile managed by your employer may forbid remote debugging: that is intentional, do not work around it.
 
 ## Warning
 
@@ -120,16 +155,17 @@ Read Slack and Google Drive from the terminal (and from Claude Code) by reusing 
 | `slack/`: search, threads, channel history, files. **Read-only**, no write method exists in the code | Used daily on macOS with Chrome |
 | `drive/`: search, metadata, folder listing, reading Docs/Sheets/Slides, download | **Experimental**, not validated against Google yet: run `probe` first |
 | `drive/` write operations | **Disabled by default and untested.** Needs `--ecriture` plus a typed "oui" in a terminal. No permanent delete, no sharing |
-| `skills/`: four Claude Code skills (written in French) | Slack: in use. Drive: experimental |
+| `pilotage/`: chrome-devtools MCP setup guide, check script, `chrome-pilotage` skill | Used on macOS with Chrome. Linux and other browsers untested |
+| `skills/`: five Claude Code skills (written in French) | Slack: in use. Drive: experimental |
 
 OS: macOS (tested); Linux (paths provided, **untested**); Windows **not supported** (would need a registry entry and a replacement for Unix named pipes). Browsers: Chrome tested; Chromium, Edge, Brave, Arc, Vivaldi: paths provided, untested.
 
-## Install (macOS or Linux)
+## Install Slack and Drive (macOS or Linux)
 
 Requires `python3` (3.9+) and a Chromium-based browser.
 
 ```bash
-git clone https://github.com/Yop-La/chrome-lecture-locale.git && cd chrome-lecture-locale
+git clone https://github.com/Yop-La/claude-chrome-toolkit.git && cd claude-chrome-toolkit
 # 1. chrome://extensions > Developer mode > Load unpacked > slack/extension (and/or drive/extension). Copy each 32-letter extension ID.
 ./install.sh --slack SLACK_EXTENSION_ID --drive DRIVE_EXTENSION_ID     # --browsers brave|edge|all, --no-skills
 # 2. Open https://app.slack.com or https://drive.google.com in that browser, signed in, click the extension icon (badge "OK"). Keep the tab open.

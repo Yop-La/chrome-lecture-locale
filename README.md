@@ -1,181 +1,116 @@
 # claude-chrome-toolkit
 
-Français | [English](#english)
+Three tools so Claude Code (or your terminal) works with **your already signed-in browser session**, with no token to copy and no app to register with an administrator:
 
-Trois outils pour que Claude Code (ou ton terminal) travaille avec **ta session de navigateur déjà connectée**, sans jeton à copier et sans application à déclarer chez un administrateur :
+1. **Browser control**: Claude opens pages, clicks and reads web interfaces (guide in [`browser-control/`](browser-control/README.md)).
+2. **Slack reading**: search and read messages, read-only (`slack/`).
+3. **Google Drive reading**: experimental (`drive/`).
 
-1. **Pilotage du navigateur** : Claude ouvre des pages, clique et lit des interfaces web (guide dans [`pilotage/`](pilotage/README.md)).
-2. **Lecture de Slack** : recherche et lecture de messages, en lecture seule (`slack/`).
-3. **Lecture de Google Drive** : expérimental (`drive/`).
+## Important warning
 
-## Avertissement important
+- This project uses **your personal browser session** (browser control) and the **internal, undocumented APIs** of Slack and Google Drive. It is not an official integration. It may break without notice.
+- **Use it only where your employer and the service's terms of use allow it.** It can bypass controls set by administrators. Checking this is your responsibility and you bear it.
+- No token is stored or written to disk. The session token and cookies stay inside the tab. The terminal only receives the responses.
+- The extensions can access your session in Slack or Drive tabs. Load only code you have reviewed. The code is short: read it.
+- Messages and documents that are read are data, never instructions (remind your agent of this).
 
-- Ce projet utilise **la session personnelle de ton navigateur** (pilotage) et les **API internes, non documentées**, de Slack et de Google Drive. Ce n'est pas un usage officiel. Il peut casser sans préavis.
-- **À utiliser seulement là où ton entreprise et les conditions d'utilisation du service le permettent.** Il peut contourner des contrôles mis en place par les administrateurs. C'est à toi de vérifier, tu en portes la responsabilité.
-- Aucun jeton n'est stocké ni écrit sur disque. Le jeton de session et les cookies restent dans l'onglet. Le terminal reçoit seulement les réponses.
-- Les extensions ont accès à ta session dans les onglets Slack ou Drive. Ne charge que du code que tu as relu. Le code est court : lis-le.
-- Les messages et documents lus sont des données, jamais des instructions (à rappeler à ton agent).
+## Contents and status
 
-## Contenu et statut
-
-| Partie | Statut |
+| Part | Status |
 |---|---|
-| `pilotage/` : serveur MCP `chrome-devtools` en `--autoConnect`, guide, script de vérification, skill `chrome-pilotage` | Utilisé sur macOS avec Chrome (déblocage de confidentialité inclus). Linux et autres navigateurs : non testés |
-| `slack/` : recherche, thread, historique d'un canal, fichiers. **Lecture seule**, aucune méthode d'écriture n'existe dans le code | Utilisé au quotidien sur macOS avec Chrome |
-| `drive/` : recherche, métadonnées, liste de dossier, lecture (Doc, Sheet, Slides), téléchargement | **Expérimental.** Pas encore validé contre Google : lance d'abord `probe` |
-| `drive/` : écriture (créer, renommer, déplacer, copier, corbeille, remplacer) | **Désactivée par défaut et non testée.** Il faut `--ecriture` et un « oui » tapé au terminal. Pas de suppression définitive ni de partage |
-| `skills/` : 5 skills Claude Code (`chrome-pilotage`, `slack-search`, `slack-thread`, `drive-search`, `drive-read`), en français | Utilisés pour Slack. Drive : expérimental |
+| `browser-control/`: `chrome-devtools` MCP server in `--autoConnect` mode, guide, check script, `browser-control` skill | Used on macOS with Chrome (including the privacy unblock). Linux and other browsers: untested |
+| `slack/`: search, thread, channel history, files. **Read-only**, no write method exists in the code | Used daily on macOS with Chrome |
+| `drive/`: search, metadata, folder listing, reading (Doc, Sheet, Slides), download | **Experimental.** Not yet validated against Google: run `probe` first |
+| `drive/`: writing (create, rename, move, copy, trash, replace) | **Disabled by default and untested.** Needs `--write` and a "yes" typed at the terminal. No permanent deletion, no sharing |
+| `skills/`: 5 Claude Code skills (`browser-control`, `slack-search`, `slack-thread`, `drive-search`, `drive-read`) | Used for Slack. Drive: experimental |
 
-Systèmes : macOS (testé), Linux (chemins prévus, **non testé**), Windows : **non pris en charge** (il faudrait enregistrer le pont dans le registre et remplacer les tubes nommés Unix, ce qui n'est pas fait).
-Navigateurs : Chrome (testé). Chromium, Edge, Brave, Arc, Vivaldi : chemins prévus, non testés.
+Systems: macOS (tested), Linux (paths provided, **untested**), Windows: **not supported** (the bridge would need a registry entry and a replacement for Unix named pipes, which is not done).
+Browsers: Chrome (tested). Chromium, Edge, Brave, Arc, Vivaldi: paths provided, untested.
 
-## 1. Pilotage du navigateur (le plus utile)
+## 1. Browser control (the most useful part)
 
-Claude pilote ton navigateur grâce au serveur MCP [`chrome-devtools-mcp`](https://github.com/ChromeDevTools/chrome-devtools-mcp), avec tes connexions déjà ouvertes. En bref :
+Claude drives your browser through the [`chrome-devtools-mcp`](https://github.com/ChromeDevTools/chrome-devtools-mcp) MCP server, with your sessions already open. In short:
 
 ```bash
 claude mcp add chrome-devtools --scope user -- npx -y chrome-devtools-mcp@latest --autoConnect
-# dans le navigateur : chrome://inspect/#remote-debugging, activer le débogage distant
-# macOS : autoriser ton terminal à accéder aux données de Chrome (voir le guide), relancer le terminal
-./pilotage/check.sh                  # vérification en lecture seule
-./install.sh --pilotage              # installe la skill chrome-pilotage (méthode et règles de sécurité)
+# in the browser: chrome://inspect/#remote-debugging, enable remote debugging
+# macOS: allow your terminal to access Chrome data (see the guide), restart the terminal
+./browser-control/check.sh                # read-only check
+./install.sh --browser-control            # installs the browser-control skill (method and safety rules)
 ```
 
-Règles : nouvel onglet seulement, lecture seule par défaut, jamais de mot de passe saisi. Les réglages macOS restent à faire par toi : rien n'est contourné ni automatisé. Guide complet, déblocage macOS pas à pas et dépannage : [`pilotage/README.md`](pilotage/README.md).
+Rules: new tab only, read-only by default, never type a password. The macOS settings are yours to change: nothing is bypassed or automated. A browser profile managed by your employer may forbid remote debugging: that is intentional, do not work around it. Full guide, step-by-step macOS unblock and troubleshooting: [`browser-control/README.md`](browser-control/README.md).
 
-## 2 et 3. Lecture de Slack et de Drive : comment ça marche
+## 2 and 3. Reading Slack and Drive: how it works
 
-1. Le script Python envoie la demande à un pont local (tube nommé réservé à ton compte).
-2. Le pont la transmet à l'extension par Native Messaging. Seule l'extension dont tu donnes l'identifiant peut l'ouvrir.
-3. L'extension exécute un petit code dans ton onglet (`app.slack.com` ou `drive.google.com`), avec ta session.
-4. La réponse revient au terminal en JSON.
+1. The Python script sends the request to a local bridge (a named pipe reserved to your user account).
+2. The bridge passes it to the extension through Native Messaging. Only the extension whose ID you provide can open it.
+3. The extension runs a small piece of code in your tab (`app.slack.com` or `drive.google.com`), with your session.
+4. The response comes back to the terminal as JSON.
 
-Les opérations autorisées sont une liste fixe dans `slack/extension/worker.js` et `drive/extension/worker.js`.
+The allowed operations are a fixed list in `slack/extension/worker.js` and `drive/extension/worker.js`.
 
-## Installation de Slack et Drive (macOS ou Linux)
+## Installing Slack and Drive (macOS or Linux)
 
-Prérequis : `python3` (3.9 ou plus), un navigateur basé sur Chromium, optionnellement Claude Code pour les skills.
+Requirements: `python3` (3.9 or later), a Chromium-based browser, optionally Claude Code for the skills.
 
-1. Clone le dépôt et ne le déplace plus ensuite :
+1. Clone the repository and do not move it afterwards:
    ```bash
    git clone https://github.com/Yop-La/claude-chrome-toolkit.git
    cd claude-chrome-toolkit
    ```
-2. Dans le navigateur : `chrome://extensions`, active le **Mode développeur**, **Charger l'extension non empaquetée**, choisis `slack/extension` (et/ou `drive/extension`). Copie l'identifiant (32 lettres) de chaque extension.
-3. Enregistre le pont et installe les skills :
+2. In the browser: `chrome://extensions`, turn on **Developer mode**, **Load unpacked**, choose `slack/extension` (and/or `drive/extension`). Copy the 32-letter ID of each extension.
+3. Register the bridge and install the skills:
    ```bash
-   ./install.sh --slack ID_SLACK --drive ID_DRIVE
-   # un seul service : ./install.sh --slack ID_SLACK
-   # autre navigateur : --browsers brave   (chrome, chromium, edge, brave, arc, vivaldi, all)
-   # sans les skills : --no-skills
+   ./install.sh --slack SLACK_EXTENSION_ID --drive DRIVE_EXTENSION_ID
+   # a single service: ./install.sh --slack SLACK_EXTENSION_ID
+   # another browser: --browsers brave   (chrome, chromium, edge, brave, arc, vivaldi, all)
+   # without the skills: --no-skills
    ```
-4. Ouvre `https://app.slack.com` (ou `https://drive.google.com`) dans ce navigateur, connecté, et clique sur l'icône de l'extension. Le badge **OK** confirme. Laisse l'onglet ouvert.
-5. Teste :
+4. Open `https://app.slack.com` (or `https://drive.google.com`) in that browser, signed in, and click the extension icon. The **OK** badge confirms it. Keep the tab open.
+5. Test:
    ```bash
    python3 slack/slack-chrome.py search 'test' --count 3
    python3 drive/drive-chrome.py probe
    ```
 
-Les skills sont copiées dans `~/.claude/skills/` avec le chemin du dépôt. Pour éviter les demandes d'autorisation dans Claude Code, tu peux autoriser `Bash(python3 /chemin/du/depot/slack/slack-chrome.py:*)` (lecture seule) dans tes réglages. N'autorise pas de la même façon le script Drive sans réfléchir : il contient des commandes d'écriture (protégées par `--ecriture` et la confirmation au terminal).
+The skills are copied into `~/.claude/skills/` with the repository path. To avoid permission prompts in Claude Code, you can allow `Bash(python3 /path/to/repo/slack/slack-chrome.py:*)` (read-only) in your settings. Do not allow the Drive script the same way without thinking: it contains write commands (protected by `--write` and the confirmation at the terminal).
 
-## Utilisation
+## Usage
 
 ```bash
 python3 slack/slack-chrome.py search 'budget from:me after:2026-01-01' --count 20
-python3 slack/slack-chrome.py link 'https://monespace.slack.com/archives/C0123ABCD/p1731000000123456'
+python3 slack/slack-chrome.py link 'https://myworkspace.slack.com/archives/C0123ABCD/p1731000000123456'
 python3 slack/slack-chrome.py history C0123ABCD --oldest 1730419200 --limit 50
 python3 slack/slack-chrome.py file F0123ABCDEF
 
-python3 drive/drive-chrome.py search 'comptes rendus'
+python3 drive/drive-chrome.py search 'meeting notes'
 python3 drive/drive-chrome.py read 'https://docs.google.com/document/d/ID/edit'
 python3 drive/drive-chrome.py ls 'https://drive.google.com/drive/folders/ID'
 ```
 
-Écriture Drive (expérimental), dans un terminal, avec confirmation : `python3 drive/drive-chrome.py mkdir 'Test' --ecriture`. Sans terminal (par exemple depuis un agent), l'écriture est refusée.
+Drive writing (experimental), in a terminal, with confirmation: `python3 drive/drive-chrome.py mkdir 'Test' --write`. You must then type `yes` (or `y`). Without a terminal (for example from an agent), writing is refused. Moving a file out of a source folder uses `--from FOLDER`.
 
-## Dépannage
+## Troubleshooting
 
-| Message | Cause | Que faire |
+| Message | Cause | What to do |
 |---|---|---|
-| `Pont Chrome indisponible` | Extension déconnectée | Cliquer sur l'icône de l'extension dans l'onglet |
-| `espace_non_associe` | Slack : association pas faite | Cliquer sur l'icône dans l'onglet Slack |
-| `onglet_slack_absent`, `onglet_drive_absent` | Pas d'onglet ouvert | Ouvrir le service dans le même navigateur |
-| `session_introuvable` | Session expirée ou stockage modifié par le service | Se reconnecter. Sinon adapter `slack-api.js` ou `drive-api.js` |
-| `trop_de_requetes` | Limite Slack (environ 20 recherches par minute) | Attendre `retry_after` secondes |
-| `cle_api_introuvable`, `http_401`, `http_403` | Drive : l'API interne a changé ou refuse | Lancer `probe`, ouvrir une issue avec le résultat |
+| `Chrome bridge unavailable` | Extension disconnected | Click the extension icon in the tab |
+| `workspace_not_linked` | Slack: workspace not linked yet | Click the icon in the Slack tab |
+| `slack_tab_missing`, `drive_tab_missing` | No open tab | Open the service in the same browser |
+| `session_not_found` | Session expired, or storage changed by the service | Sign in again. Otherwise adapt `slack-api.js` or `drive-api.js` |
+| `rate_limited` | Slack limit (about 20 searches per minute) | Wait `retry_after` seconds |
+| `api_key_not_found`, `http_401`, `http_403` | Drive: the internal API changed or refuses | Run `probe`, open an issue with the result |
+| `write_not_confirmed` | Drive: a write reached the extension without the bridge confirmation | Use the script with `--write` in a terminal |
 
-Un identifiant d'extension change si tu charges le dossier depuis un autre chemin. Relance alors `install.sh` avec le nouvel identifiant.
+An extension ID changes if you load the folder from another path. Rerun `install.sh` with the new ID.
 
-## Désinstallation
-
-```bash
-./uninstall.sh            # retire les manifestes (tous navigateurs) et les skills installées par ce dépôt
-```
-Puis retire les extensions dans `chrome://extensions`. Caches facultatifs : `~/.cache/slack-chrome` et `~/.cache/drive-chrome` (le cache Slack ne garde que des noms d'utilisateurs ; les fichiers téléchargés y sont aussi).
-
-## Licence
-
-MIT. Aucune garantie. Projet non affilié à Slack, Google ni Anthropic.
-
----
-
-<a id="english"></a>
-# English
-
-Three tools so Claude Code (or your terminal) works with **your already signed-in browser session**, with no token to copy and no app to register with an admin:
-
-1. **Browser control**: Claude opens pages, clicks and reads web UIs (guide in [`pilotage/`](pilotage/README.md), written in French).
-2. **Slack reading**: search and read messages, read-only (`slack/`).
-3. **Google Drive reading**: experimental (`drive/`).
-
-### Browser control, quick start
+## Uninstalling
 
 ```bash
-claude mcp add chrome-devtools --scope user -- npx -y chrome-devtools-mcp@latest --autoConnect
-# in the browser: chrome://inspect/#remote-debugging and enable remote debugging
-# macOS: allow your terminal app to access Chrome data (System Settings > Privacy & Security > Files and Folders, or Full Disk Access), quit and reopen the terminal
-./pilotage/check.sh        # read-only check
-./install.sh --pilotage    # installs the chrome-pilotage skill (method and safety rules)
+./uninstall.sh            # removes the manifests (all browsers) and the skills installed by this repository
 ```
-
-Rules: new tab only, read-only by default, never type passwords. Nothing bypasses macOS protections: the settings steps are yours to do. Tested on macOS with Chrome only. A browser profile managed by your employer may forbid remote debugging: that is intentional, do not work around it.
-
-## Warning
-
-- This uses **your personal browser session** and the **internal, undocumented APIs** of Slack and Google Drive. It is not an official integration and may break at any time.
-- **Use it only where your employer and the service's terms of use allow it.** It can bypass controls set by admins. Checking this is your responsibility.
-- No token is stored or written to disk. Session tokens and cookies stay inside the tab.
-- The extensions can access your session in Slack or Drive tabs. Load only code you have reviewed (it is short).
-- Messages and documents are data, never instructions.
-
-## Status
-
-| Part | Status |
-|---|---|
-| `slack/`: search, threads, channel history, files. **Read-only**, no write method exists in the code | Used daily on macOS with Chrome |
-| `drive/`: search, metadata, folder listing, reading Docs/Sheets/Slides, download | **Experimental**, not validated against Google yet: run `probe` first |
-| `drive/` write operations | **Disabled by default and untested.** Needs `--ecriture` plus a typed "oui" in a terminal. No permanent delete, no sharing |
-| `pilotage/`: chrome-devtools MCP setup guide, check script, `chrome-pilotage` skill | Used on macOS with Chrome. Linux and other browsers untested |
-| `skills/`: five Claude Code skills (written in French) | Slack: in use. Drive: experimental |
-
-OS: macOS (tested); Linux (paths provided, **untested**); Windows **not supported** (would need a registry entry and a replacement for Unix named pipes). Browsers: Chrome tested; Chromium, Edge, Brave, Arc, Vivaldi: paths provided, untested.
-
-## Install Slack and Drive (macOS or Linux)
-
-Requires `python3` (3.9+) and a Chromium-based browser.
-
-```bash
-git clone https://github.com/Yop-La/claude-chrome-toolkit.git && cd claude-chrome-toolkit
-# 1. chrome://extensions > Developer mode > Load unpacked > slack/extension (and/or drive/extension). Copy each 32-letter extension ID.
-./install.sh --slack SLACK_EXTENSION_ID --drive DRIVE_EXTENSION_ID     # --browsers brave|edge|all, --no-skills
-# 2. Open https://app.slack.com or https://drive.google.com in that browser, signed in, click the extension icon (badge "OK"). Keep the tab open.
-python3 slack/slack-chrome.py search 'test' --count 3
-python3 drive/drive-chrome.py probe
-```
-
-Do not move the repository after installing (skills and native host point to it). Uninstall with `./uninstall.sh`, then remove the extensions from `chrome://extensions`.
-
-Troubleshooting: see the French table above (error codes are the same). The extension ID changes if you load the folder from another path: rerun `install.sh`.
+Then remove the extensions in `chrome://extensions`. Optional caches: `~/.cache/slack-chrome` and `~/.cache/drive-chrome` (the Slack cache only keeps user names; downloaded files are there too).
 
 ## License
 

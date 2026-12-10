@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recherche et lecture de messages Slack (lecture seule) via la session ouverte dans Chrome. Sortie JSON."""
+"""Search and read Slack messages (read-only) through the session open in Chrome. JSON output."""
 
 import argparse
 import errno
@@ -20,7 +20,7 @@ import uuid
 HOST_NAME = "local.slack_search_chrome"
 RUNTIME_DIR = Path(f"/tmp/slack-search-chrome-{os.getuid()}")
 FRAME_SIZE = struct.Struct("=I")
-MAX_FRAME_BYTES = 48 * 1024 * 1024  # un fichier Slack encodé en base64 peut dépasser 1 Mo
+MAX_FRAME_BYTES = 48 * 1024 * 1024  # a base64-encoded Slack file can exceed 1 MB
 
 
 def read_message(read):
@@ -29,20 +29,20 @@ def read_message(read):
         raise EOFError
     (size,) = FRAME_SIZE.unpack(header)
     if not 0 < size <= MAX_FRAME_BYTES:
-        raise ValueError("Taille du message local invalide.")
+        raise ValueError("Invalid local message size.")
     data = read(size)
     if not data or len(data) != size:
         raise EOFError
     message = json.loads(data)
     if not isinstance(message, dict):
-        raise ValueError("Message local invalide.")
+        raise ValueError("Invalid local message.")
     return message
 
 
 def frame(message):
     data = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(data) > MAX_FRAME_BYTES:
-        raise ValueError("Le message dépasse la taille maximale du pont local.")
+        raise ValueError("The message exceeds the maximum size of the local bridge.")
     return FRAME_SIZE.pack(len(data)) + data
 
 
@@ -50,7 +50,7 @@ def request_path():
     RUNTIME_DIR.mkdir(mode=0o700, exist_ok=True)
     info = RUNTIME_DIR.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise PermissionError("Le dossier du pont local doit être réservé à ton compte macOS.")
+        raise PermissionError("The local bridge folder must be reserved to your user account.")
     return RUNTIME_DIR / "requests"
 
 
@@ -58,7 +58,7 @@ def open_fifo(path, mode):
     fd = os.open(path, mode | os.O_NONBLOCK | os.O_NOFOLLOW)
     if not stat.S_ISFIFO(os.fstat(fd).st_mode):
         os.close(fd)
-        raise ValueError("Le canal de communication local a un format inattendu.")
+        raise ValueError("The local communication channel has an unexpected format.")
     return fd
 
 
@@ -75,7 +75,7 @@ def reply(path, result):
                 if written:
                     pending = pending[written:]
     except (OSError, ValueError):
-        pass  # La commande a pu être interrompue pendant la recherche.
+        pass  # The command may have been interrupted during the search.
 
 
 def serve_chrome(browser_input, browser_output):
@@ -89,7 +89,7 @@ def serve_chrome(browser_input, browser_output):
                 while True:
                     ready, _, _ = select.select([requests, browser_input], [], [])
                     if browser_input in ready:
-                        # Chrome parle seulement en réponse à une demande du terminal.
+                        # Chrome only speaks in reply to a request from the terminal.
                         return
 
                     try:
@@ -108,7 +108,7 @@ def serve_chrome(browser_input, browser_output):
                     browser_output.flush()
                     ready, _, _ = select.select([browser_input], [], [], 75)
                     result = read_message(browser_input.read) if ready else {
-                        "error": "Chrome n’a pas répondu. Clique sur l’extension pour reconnecter le pont."
+                        "error": "Chrome did not answer. Click the extension icon to reconnect the bridge."
                     }
                     reply(response_path, result)
                     if not ready:
@@ -117,7 +117,7 @@ def serve_chrome(browser_input, browser_output):
             path.unlink(missing_ok=True)
 
 
-# Dossiers Native Messaging par navigateur (chemins relatifs au dossier personnel).
+# Native Messaging folders per browser (paths relative to the home directory).
 NM_DIRS = {
     "darwin": {
         "chrome": "Library/Application Support/Google/Chrome/NativeMessagingHosts",
@@ -140,19 +140,19 @@ NM_DIRS = {
 def host_directories(browsers):
     platform = "darwin" if sys.platform == "darwin" else "linux" if sys.platform.startswith("linux") else None
     if platform is None:
-        raise ValueError("Systèmes pris en charge : macOS et Linux. Windows n'est pas pris en charge.")
+        raise ValueError("Supported systems: macOS and Linux. Windows is not supported.")
     known = NM_DIRS[platform]
     names = list(known) if browsers == "all" else [b.strip() for b in browsers.split(",") if b.strip()]
     for name in names:
         if name not in known:
-            raise ValueError(f"Navigateur inconnu : {name}. Choix : {', '.join(known)}, all.")
+            raise ValueError(f"Unknown browser: {name}. Choices: {', '.join(known)}, all.")
     return [(name, Path.home() / known[name]) for name in names]
 
 
 def register_host(host_name, description, script, extension_id, browsers="chrome", remove=False):
-    """Écrit (ou supprime) le manifeste Native Messaging et son lanceur pour chaque navigateur demandé."""
+    """Write (or remove) the Native Messaging manifest and its launcher for each requested browser."""
     if not remove and not re.fullmatch(r"[a-p]{32}", extension_id or ""):
-        raise ValueError("Identifiant d’extension invalide. Copie l’identifiant depuis chrome://extensions.")
+        raise ValueError("Invalid extension ID. Copy the ID from chrome://extensions.")
     done = []
     for name, directory in host_directories(browsers):
         launcher = directory / f"{host_name}.sh"
@@ -164,7 +164,7 @@ def register_host(host_name, description, script, extension_id, browsers="chrome
                 done.append(name)
             continue
         if browsers == "all" and not directory.parent.exists():
-            continue  # navigateur absent de cet ordinateur
+            continue  # browser not installed on this computer
         directory.mkdir(parents=True, exist_ok=True)
         executable = shlex.join([sys.executable, str(Path(script).resolve()), "_native"])
         manifest = {
@@ -182,12 +182,12 @@ def register_host(host_name, description, script, extension_id, browsers="chrome
 
 
 def install_host(extension_id, browsers="chrome", remove=False):
-    done = register_host(HOST_NAME, "Pont local Slack lecture seule pour Chrome", __file__, extension_id, browsers, remove)
+    done = register_host(HOST_NAME, "Read-only local Slack bridge for Chrome", __file__, extension_id, browsers, remove)
     if remove:
-        print("Pont retiré pour : " + (", ".join(done) or "aucun navigateur"))
+        print("Bridge removed for: " + (", ".join(done) or "no browser"))
     else:
-        print("Pont installé pour : " + (", ".join(done) or "aucun navigateur trouvé"))
-        print("Ouvre ton espace Slack dans le navigateur et clique sur l’icône de l’extension.")
+        print("Bridge installed for: " + (", ".join(done) or "no browser found"))
+        print("Open your Slack workspace in the browser and click the extension icon.")
 
 
 def call(op, params):
@@ -200,9 +200,9 @@ def call(op, params):
             request = frame({"id": request_id, "op": op, "params": params})
             with os.fdopen(open_fifo(path, os.O_WRONLY), "wb", buffering=0) as requests:
                 if len(request) > os.fpathconf(requests.fileno(), "PC_PIPE_BUF"):
-                    raise ValueError("La requête est trop longue pour le pont local. Raccourcis-la.")
+                    raise ValueError("The request is too long for the local bridge. Shorten it.")
                 if requests.write(request) != len(request):
-                    raise ValueError("Le pont local est occupé. Réessaie dans quelques secondes.")
+                    raise ValueError("The local bridge is busy. Try again in a few seconds.")
 
             deadline = time.monotonic() + 90
 
@@ -221,22 +221,22 @@ def call(op, params):
     except OSError as error:
         if error.errno not in {errno.ENOENT, errno.ENXIO}:
             raise
-        raise ValueError("Pont Chrome indisponible. Clique sur l’extension dans ton onglet Slack.") from error
+        raise ValueError("Chrome bridge unavailable. Click the extension icon in your Slack tab.") from error
     finally:
         response_path.unlink(missing_ok=True)
 
 
 def parse_permalink(url):
-    """https://<espace>.slack.com/archives/C123/p1731000000123456?thread_ts=... -> (canal, ts du parent)."""
+    """https://<espace>.slack.com/archives/C123/p1731000000123456?thread_ts=... -> (channel, parent ts)."""
     match = re.search(r"/archives/([A-Z0-9]+)/p(\d{10})(\d{6})", url)
     if not match:
-        raise ValueError("Permalien Slack non reconnu.")
+        raise ValueError("Slack permalink not recognized.")
     thread_ts = re.search(r"[?&]thread_ts=(\d{10}\.\d{6})", url)
     return match.group(1), thread_ts.group(1) if thread_ts else f"{match.group(2)}.{match.group(3)}"
 
 
 def _block_texts(node):
-    """Texte lisible d'un block Slack (header, section, context, rich_text...), boutons exclus."""
+    """Readable text of a Slack block (header, section, context, rich_text...), buttons excluded."""
     if not isinstance(node, dict) or node.get("type") in {"button", "image", "divider", "actions"}:
         return []
     out = []
@@ -255,7 +255,7 @@ def _block_texts(node):
 
 
 def _full_text(m):
-    """Texte du message, plus celui de ses blocks et pièces jointes (messages de bots, alertes)."""
+    """Message text, plus that of its blocks and attachments (bot messages, alerts)."""
     parts = [m.get("text") or ""]
     blocks = list(m.get("blocks") or [])
     for attachment in m.get("attachments") or []:
@@ -316,7 +316,7 @@ def _save_cache(cache):
 
 
 def resolve_names(result):
-    """Remplace les identifiants Slack (auteurs et mentions) par les noms. Cache local : noms seulement."""
+    """Replace Slack IDs (authors and mentions) with names. Local cache: names only."""
     messages = result.get("messages") or []
     ids = set()
     for m in messages:
@@ -347,7 +347,7 @@ def resolve_names(result):
 
 
 def simplify(op, data):
-    """Réponse compacte : seuls les champs utiles à la lecture."""
+    """Compact response: only the fields useful for reading."""
     if op == "search":
         block = data.get("messages") or {}
         return {
@@ -370,21 +370,21 @@ FILES_DIR = Path.home() / ".cache" / "slack-chrome" / "files"
 
 
 def download_file(ref, out=None):
-    """Télécharge un fichier Slack via l'onglet (session Chrome) et l'enregistre localement."""
+    """Download a Slack file through the tab (Chrome session) and save it locally."""
     import base64
     match = re.search(r"\b(F[A-Z0-9]{8,14})\b", ref)
     if not match:
-        raise ValueError("Identifiant de fichier Slack non reconnu (attendu : F... ou un lien /files/...).")
+        raise ValueError("Slack file ID not recognized (expected: F... or a /files/... link).")
     result = call("file", {"file": match.group(1)})
     if result.get("ok") is not True:
         hint = f" ({result['hint']})" if result.get("hint") else ""
-        raise ValueError(f"Erreur Slack : {result.get('error', 'inconnue')}{hint}")
+        raise ValueError(f"Slack error: {result.get('error', 'unknown')}{hint}")
     meta = result.get("file") or {}
     folder = Path(out).expanduser() if out else FILES_DIR
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     if not out:
         folder.chmod(0o700)
-    name = re.sub(r"[^A-Za-z0-9._ -]", "_", meta.get("name") or meta.get("id") or "fichier").strip() or "fichier"
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", meta.get("name") or meta.get("id") or "file").strip() or "file"
     path = folder / f"{meta.get('id')}_{name}"
     path.write_bytes(base64.b64decode(result["base64"]))
     path.chmod(0o600)
@@ -399,7 +399,7 @@ def download_file(ref, out=None):
 
 
 def extract_text(path, filetype):
-    """Texte lisible du fichier quand c'est possible (PDF via pdftotext, sinon texte brut)."""
+    """Readable text of the file when possible (PDF via pdftotext, otherwise plain text)."""
     import shutil
     import subprocess
     if filetype == "pdf" or path.suffix.lower() == ".pdf":
@@ -427,39 +427,39 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    install = commands.add_parser("install", help="Enregistrer le pont local dans le navigateur")
+    install = commands.add_parser("install", help="Register the local bridge in the browser")
     install.add_argument("extension_id")
-    install.add_argument("--browsers", default="chrome", help="chrome (défaut), chromium, edge, brave, arc, vivaldi, all ou une liste séparée par des virgules")
-    uninstall = commands.add_parser("uninstall", help="Retirer le pont local du navigateur")
+    install.add_argument("--browsers", default="chrome", help="chrome (default), chromium, edge, brave, arc, vivaldi, all, or a comma-separated list")
+    uninstall = commands.add_parser("uninstall", help="Remove the local bridge from the browser")
     uninstall.add_argument("--browsers", default="all")
 
-    lookup = commands.add_parser("search", help="Chercher des messages (filtres Slack acceptés)")
-    lookup.add_argument("query", metavar="REQUÊTE")
-    lookup.add_argument("--count", type=int, default=20, help="Résultats par page, 1 à 100")
+    lookup = commands.add_parser("search", help="Search messages (Slack filters accepted)")
+    lookup.add_argument("query", metavar="QUERY")
+    lookup.add_argument("--count", type=int, default=20, help="Results per page, 1 to 100")
     lookup.add_argument("--page", type=int, default=1)
     lookup.add_argument("--sort", choices=["score", "timestamp"], default="timestamp")
-    lookup.add_argument("--raw", action="store_true", help="Réponse brute de l'API")
+    lookup.add_argument("--raw", action="store_true", help="Raw API response")
 
-    thread = commands.add_parser("thread", help="Lire un thread (ID de canal et ts du message parent)")
+    thread = commands.add_parser("thread", help="Read a thread (channel ID and parent message ts)")
     thread.add_argument("channel")
     thread.add_argument("ts")
     thread.add_argument("--limit", type=int, default=200)
     thread.add_argument("--raw", action="store_true")
 
-    history = commands.add_parser("history", help="Lire l'historique d'un canal")
+    history = commands.add_parser("history", help="Read a channel's history")
     history.add_argument("channel")
-    history.add_argument("--oldest", help="Timestamp Unix de début")
-    history.add_argument("--latest", help="Timestamp Unix de fin")
+    history.add_argument("--oldest", help="Start Unix timestamp")
+    history.add_argument("--latest", help="End Unix timestamp")
     history.add_argument("--limit", type=int, default=100)
     history.add_argument("--raw", action="store_true")
 
-    link = commands.add_parser("link", help="Lire le thread d'un permalien Slack")
+    link = commands.add_parser("link", help="Read the thread of a Slack permalink")
     link.add_argument("url")
     link.add_argument("--raw", action="store_true")
 
-    fichier = commands.add_parser("file", help="Télécharger un fichier Slack (ID F... ou lien /files/...)")
-    fichier.add_argument("file", help="ID du fichier (F0123ABCDEF) ou son lien Slack")
-    fichier.add_argument("--out", help="Dossier de destination (défaut : ~/.cache/slack-chrome/files)")
+    file_cmd = commands.add_parser("file", help="Download a Slack file (F... ID or /files/... link)")
+    file_cmd.add_argument("file", help="File ID (F0123ABCDEF) or its Slack link")
+    file_cmd.add_argument("--out", help="Destination folder (default: ~/.cache/slack-chrome/files)")
     args = parser.parse_args()
 
     try:
@@ -489,10 +489,10 @@ def main():
         result = call(op, params)
         if result.get("ok") is not True:
             hint = f" ({result['hint']})" if result.get("hint") else ""
-            parser.exit(1, f"Erreur Slack : {result.get('error', 'inconnue')}{hint}\n")
+            parser.exit(1, f"Slack error: {result.get('error', 'unknown')}{hint}\n")
         print(json.dumps(result if args.raw else resolve_names(simplify(op, result)), ensure_ascii=False, indent=2))
     except (EOFError, TimeoutError):
-        parser.exit(1, "Le pont Chrome n’a pas répondu. Clique sur l’extension et réessaie.\n")
+        parser.exit(1, "The Chrome bridge did not answer. Click the extension icon and try again.\n")
     except (OSError, ValueError, struct.error) as error:
         parser.exit(1, f"{error}\n")
     return 0

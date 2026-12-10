@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Drive lecture et écriture locale",
+  "name": "Drive Local Reader and Writer",
   "version": "0.1.0",
-  "description": "Recherche, lecture et (sur confirmation) écriture dans Google Drive depuis le terminal, avec la session ouverte dans Chrome. Pas de suppression ni de partage.",
+  "description": "Search, read and (on confirmation) write Google Drive files from the terminal, using the session open in Chrome. No deletion and no sharing.",
   "permissions": ["nativeMessaging", "scripting", "storage"],
   "host_permissions": [
     "https://drive.google.com/*",
@@ -13,5 +13,5 @@
     "https://drive.usercontent.google.com/*"
   ],
   "background": {"service_worker": "worker.js", "type": "module"},
-  "action": {"default_title": "Connecter le terminal à Google Drive"}
+  "action": {"default_title": "Connect the terminal to Google Drive"}
 }

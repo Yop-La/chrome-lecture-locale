@@ -8,10 +8,10 @@ const FIELDS = 'id,title,mimeType,modifiedDate,createdDate,fileSize,parents(id),
 const FOLDER = 'application/vnd.google-apps.folder';
 const GDOC = 'application/vnd.google-apps.document';
 
-// Lecture : toujours autorisée.
+// Read: always allowed.
 const READ_OPS = new Set(['search', 'meta', 'ls', 'export', 'probe']);
-// Écriture : liste fixe. Refusée sans `confirmed: true`, que seul le pont pose après le « oui » de l'utilisateur.
-// Absents volontairement : suppression définitive, partage, permissions.
+// Write: fixed list. Refused without `confirmed: true`, which only the bridge sets after the user's "yes".
+// Deliberately absent: permanent deletion, sharing, permissions.
 const WRITE_OPS = new Set(['mkdir', 'newdoc', 'upload', 'rename', 'move', 'copy', 'trash', 'replace']);
 
 const int = (v, lo, hi) => v === undefined || (Number.isInteger(v) && v >= lo && v <= hi);
@@ -56,19 +56,19 @@ async function fetchBinary(url) {
   try {
     response = await fetch(url, { credentials: 'include' });
   } catch (e) {
-    return { ok: false, error: 'reseau', hint: `${e?.name || 'Error'} ${e?.message || ''}`.trim() };
+    return { ok: false, error: 'network', hint: `${e?.name || 'Error'} ${e?.message || ''}`.trim() };
   }
   if (!response.ok) return { ok: false, error: `http_${response.status}` };
   const type = response.headers.get('Content-Type') || '';
   const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_BYTES) return { ok: false, error: 'fichier_trop_gros', size: buffer.byteLength };
+  if (buffer.byteLength > MAX_BYTES) return { ok: false, error: 'file_too_large', size: buffer.byteLength };
   const bytes = new Uint8Array(buffer);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return { ok: true, content_type: type, size: bytes.length, base64: btoa(binary) };
 }
 
-// Traduit une opération en appel d'API Drive interne (exécuté dans l'onglet).
+// Translate an operation into an internal Drive API call (executed in the tab).
 function apiSpec(op, p) {
   switch (op) {
     case 'search': return { method: 'GET', path: 'drive/v2internal/files', query: { q: p.q, maxResults: p.count ?? 20, fields: `items(${FIELDS}),nextPageToken`, orderBy: 'modifiedDate desc', supportsAllDrives: true, includeItemsFromAllDrives: true, ...(p.pageToken ? { pageToken: p.pageToken } : {}) } };
@@ -81,7 +81,7 @@ function apiSpec(op, p) {
     case 'move': return { method: 'PATCH', path: `drive/v2internal/files/${p.id}`, query: { fields: FIELDS, supportsAllDrives: true, addParents: p.to, ...(p.from ? { removeParents: p.from } : {}) }, jsonBody: {} };
     case 'copy': return { method: 'POST', path: `drive/v2internal/files/${p.id}/copy`, query: { fields: FIELDS, supportsAllDrives: true }, jsonBody: { ...(p.name ? { title: p.name } : {}), ...(p.parent ? { parents: [{ id: p.parent }] } : {}) } };
     case 'trash': return { method: 'POST', path: `drive/v2internal/files/${p.id}/trash`, query: { fields: FIELDS, supportsAllDrives: true } };
-    // Remplace tout le contenu d'un Doc (texte brut) ou d'un Sheet (csv). La mise en forme est perdue.
+    // Replace the whole content of a Doc (plain text) or a Sheet (csv). Formatting is lost.
     case 'replace': return { method: 'PUT', path: `upload/drive/v2internal/files/${p.id}`, query: { uploadType: 'media', convert: true, fields: FIELDS, supportsAllDrives: true }, mediaBase64: p.base64, mediaType: p.kind === 'sheet' ? 'text/csv' : 'text/plain' };
     default: return undefined;
   }
@@ -91,35 +91,35 @@ async function handle(request) {
   const op = request?.op;
   const p = request?.params ?? {};
   const isWrite = WRITE_OPS.has(op);
-  if ((!READ_OPS.has(op) && !isWrite) || typeof p !== 'object' || !validate(op, p)) return { ok: false, error: 'requete_invalide' };
-  if (isWrite && request.confirmed !== true) return { ok: false, error: 'ecriture_non_confirmee' };
+  if ((!READ_OPS.has(op) && !isWrite) || typeof p !== 'object' || !validate(op, p)) return { ok: false, error: 'invalid_request' };
+  if (isWrite && request.confirmed !== true) return { ok: false, error: 'write_not_confirmed' };
 
   if (op === 'export') {
     const r = await fetchBinary(exportUrl(p));
     if (r.ok && r.content_type.startsWith('text/html') && p.format !== 'html') {
-      return { ok: false, error: 'page_de_connexion_ou_acces_refuse', hint: 'Google a renvoyé une page web (session absente ou droits insuffisants).' };
+      return { ok: false, error: 'login_page_or_access_denied', hint: 'Google returned a web page (no session or insufficient rights).' };
     }
     return r;
   }
 
   const tabs = await chrome.tabs.query({ url: 'https://drive.google.com/*' });
   const tab = tabs.find((t) => t.active) ?? tabs[0];
-  if (!tab?.id) return { ok: false, error: 'onglet_drive_absent', hint: 'Ouvre drive.google.com dans ce profil du navigateur.' };
+  if (!tab?.id) return { ok: false, error: 'drive_tab_missing', hint: 'Open drive.google.com in this browser profile.' };
   const run = async (spec) => {
     const [execution] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: driveCall, args: [spec] });
-    return execution?.result ?? { ok: false, error: 'aucune_reponse_onglet' };
+    return execution?.result ?? { ok: false, error: 'no_tab_response' };
   };
 
   if (op === 'probe') {
-    // Diagnostic : quels mécanismes marchent avec la seule session de l'onglet ? Seulement des codes, aucune donnée.
-    const report = { onglet: new URL(tab.url).origin };
+    // Diagnostic: which mechanisms work with the tab's session alone? Codes only, no data.
+    const report = { tab: new URL(tab.url).origin };
     const api = await run({ method: 'GET', path: 'drive/v2internal/files', query: { q: 'trashed=false', maxResults: 1, fields: 'items(id)' } });
-    report.api_interne = api.ok ? `ok (variante ${api.variant})` : `${api.error} ${api.detail || api.hint || ''} ${api.page_origin ? `[page ${api.page_origin}]` : ''}`.trim();
+    report.internal_api = api.ok ? `ok (variant ${api.variant})` : `${api.error} ${api.detail || api.hint || ''} ${api.page_origin ? `[page ${api.page_origin}]` : ''}`.trim();
     if (p.ref) {
       const e = await fetchBinary(exportUrl(p.ref));
-      report.export = e.ok ? `ok ${e.content_type} ${e.size} octets` : e.error;
+      report.export = e.ok ? `ok ${e.content_type} ${e.size} bytes` : e.error;
     } else {
-      report.export = 'non testé (aucun lien donné : relancer probe avec un lien de Doc ou de Sheet)';
+      report.export = 'not tested (no link given: rerun probe with a Doc or Sheet link)';
     }
     return { ok: true, report };
   }
@@ -135,7 +135,7 @@ function connect() {
   port.onDisconnect.addListener(() => { bridge = undefined; });
   port.onMessage.addListener(async (request) => {
     let result;
-    try { result = await handle(request); } catch { result = { ok: false, error: 'erreur_extension' }; }
+    try { result = await handle(request); } catch { result = { ok: false, error: 'extension_error' }; }
     if (bridge === port) port.postMessage(result);
   });
 }
@@ -144,6 +144,6 @@ chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 chrome.action.onClicked.addListener(async () => {
   await chrome.action.setBadgeText({ text: 'OK' });
-  await chrome.action.setTitle({ title: 'Terminal connecté. Clique pour reconnecter.' });
+  await chrome.action.setTitle({ title: 'Terminal connected. Click to reconnect.' });
   connect();
 });

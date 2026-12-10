@@ -1,7 +1,7 @@
-// Exécutée par Chrome dans l'onglet Slack (monde de la page), comme Slack Web lui-même.
-// Elle appelle une seule méthode de l'API Slack et renvoie la réponse.
-// Le jeton de session reste dans l'onglet : il n'est jamais renvoyé à l'extension ni au terminal.
-// Cette fonction doit rester autonome : Chrome la sérialise, elle ne voit rien de ce fichier.
+// Run by Chrome inside the Slack tab (page world), like Slack Web itself.
+// It calls a single Slack API method and returns the response.
+// The session token stays in the tab: it is never sent back to the extension or the terminal.
+// This function must stay self-contained: Chrome serializes it, it sees nothing else from this file.
 export async function callSlack(method, params, workspace) {
   const READ_ONLY = [
     'search.messages',
@@ -12,23 +12,23 @@ export async function callSlack(method, params, workspace) {
     'files.info',
   ];
   if (!READ_ONLY.includes(method)) {
-    return { ok: false, error: 'methode_refusee' };
+    return { ok: false, error: 'method_refused' };
   }
   if (location.origin !== 'https://app.slack.com') {
-    return { ok: false, error: 'onglet_hors_slack' };
+    return { ok: false, error: 'tab_not_slack' };
   }
 
-  // Slack Web range la configuration locale des espaces dans localStorage.localConfig_v2.
+  // Slack Web stores the local workspace configuration in localStorage.localConfig_v2.
   let config;
   try {
     config = JSON.parse(localStorage.getItem('localConfig_v2') || '{}');
   } catch {
-    return { ok: false, error: 'config_slack_illisible' };
+    return { ok: false, error: 'slack_config_unreadable' };
   }
   const team = config?.teams?.[workspace];
   const token = team?.token;
   if (typeof token !== 'string' || !token.startsWith('xoxc-')) {
-    return { ok: false, error: 'session_introuvable', hint: 'Reconnecte-toi à Slack Web dans ce profil.' };
+    return { ok: false, error: 'session_not_found', hint: 'Sign in to Slack Web in this profile.' };
   }
   const base = typeof team.url === 'string' && /^https:\/\/[a-z0-9-]+(\.enterprise)?\.slack\.com\/$/.test(team.url)
     ? team.url
@@ -40,8 +40,8 @@ export async function callSlack(method, params, workspace) {
     if (value !== undefined && value !== null && value !== '') body.append(key, String(value));
   }
 
-  // On essaie d'abord l'adresse de l'espace, puis la même origine que la page (app.slack.com).
-  // credentials: 'include' : Chrome ajoute le cookie de session, comme pour Slack Web.
+  // Try the workspace address first, then the same origin as the page (app.slack.com).
+  // credentials: 'include': Chrome adds the session cookie, as Slack Web does.
   const hosts = [...new Set([base, 'https://app.slack.com/'])];
   const failures = [];
   let response;
@@ -54,51 +54,51 @@ export async function callSlack(method, params, workspace) {
     }
   }
   if (!response) {
-    return { ok: false, error: 'reseau', hint: failures.join(' | ') };
+    return { ok: false, error: 'network', hint: failures.join(' | ') };
   }
   if (response.status === 429) {
-    return { ok: false, error: 'trop_de_requetes', retry_after: Number(response.headers.get('Retry-After')) || 30 };
+    return { ok: false, error: 'rate_limited', retry_after: Number(response.headers.get('Retry-After')) || 30 };
   }
   let data;
   try {
     data = await response.json();
   } catch {
-    return { ok: false, error: `reponse_illisible_http_${response.status}` };
+    return { ok: false, error: `unreadable_response_http_${response.status}` };
   }
   if (data && typeof data === 'object') delete data.token;
   return data;
 }
 
-// Télécharge un fichier Slack avec la session de l'onglet et le renvoie encodé en base64.
-// N'accepte que des adresses de fichiers Slack (url_private renvoyée par files.info).
+// Download a Slack file with the tab's session and return it base64-encoded.
+// Only accepts Slack file addresses (url_private returned by files.info).
 export async function downloadSlackFile(url, maxBytes) {
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    return { ok: false, error: 'url_invalide' };
+    return { ok: false, error: 'invalid_url' };
   }
   const host = parsed.hostname;
   const slackHost = host === 'files.slack.com' || host.endsWith('.slack.com');
   if (parsed.protocol !== 'https:' || !slackHost) {
-    return { ok: false, error: 'url_hors_slack' };
+    return { ok: false, error: 'url_not_slack' };
   }
   let response;
   try {
     response = await fetch(parsed.href, { credentials: 'include' });
   } catch (e) {
-    return { ok: false, error: 'reseau', hint: `${e?.name || 'Error'} ${e?.message || ''}`.trim() };
+    return { ok: false, error: 'network', hint: `${e?.name || 'Error'} ${e?.message || ''}`.trim() };
   }
   if (!response.ok) {
     return { ok: false, error: `http_${response.status}` };
   }
   const type = response.headers.get('Content-Type') || '';
   if (type.startsWith('text/html')) {
-    return { ok: false, error: 'page_de_connexion', hint: 'Slack a renvoyé une page web au lieu du fichier.' };
+    return { ok: false, error: 'login_page', hint: 'Slack returned a web page instead of the file.' };
   }
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength > maxBytes) {
-    return { ok: false, error: 'fichier_trop_gros', size: buffer.byteLength };
+    return { ok: false, error: 'file_too_large', size: buffer.byteLength };
   }
   const bytes = new Uint8Array(buffer);
   let binary = '';

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Google Drive via la session ouverte dans Chrome. Lecture par défaut ; écriture seulement avec --ecriture et un « oui » au clavier."""
+"""Google Drive through the session open in Chrome. Read by default; writing only with --write and a typed \"yes\" at the keyboard."""
 
 import argparse
 import base64
@@ -18,7 +18,7 @@ import sys
 import time
 import uuid
 
-# Réutilise les briques du pont Slack (trames, tubes nommés, réponse).
+# Reuse the building blocks of the Slack bridge (frames, named pipes, replies).
 _spec = importlib.util.spec_from_file_location("slackbridge", Path(__file__).resolve().parent.parent / "slack" / "slack-chrome.py")
 sb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sb)
@@ -27,10 +27,10 @@ HOST_NAME = "local.drive_chrome"
 sb.RUNTIME_DIR = Path(f"/tmp/drive-chrome-{os.getuid()}")
 sb.MAX_FRAME_BYTES = 48 * 1024 * 1024
 CACHE = Path.home() / ".cache" / "drive-chrome"
-LOG = CACHE / "ecritures.log"
+LOG = CACHE / "writes.log"
 
 READ_COMMANDS = {"search", "meta", "ls", "read", "download", "probe"}
-# Liste fixe des écritures. Pas de suppression définitive, pas de partage, pas de permissions.
+# Fixed list of write commands. No permanent deletion, no sharing, no permissions.
 WRITE_COMMANDS = {"mkdir", "newdoc", "upload", "rename", "move", "copy", "trash", "replace"}
 
 KINDS = {"/document/": "doc", "/spreadsheets/": "sheet", "/presentation/": "slides", "/file/": "file"}
@@ -56,7 +56,7 @@ def exact(fd, size, deadline):
 
 
 def serve_chrome(browser_input, browser_output):
-    """Comme le pont Slack, mais lit les demandes en plusieurs morceaux (contenus de fichiers)."""
+    """Like the Slack bridge, but reads requests in several chunks (file contents)."""
     path = sb.request_path()
     with (sb.RUNTIME_DIR / "bridge.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -87,7 +87,7 @@ def serve_chrome(browser_input, browser_output):
                     browser_output.flush()
                     ready, _, _ = select.select([browser_input], [], [], 85)
                     result = sb.read_message(browser_input.read) if ready else {
-                        "error": "Chrome n’a pas répondu. Clique sur l’extension pour reconnecter le pont."}
+                        "error": "Chrome did not answer. Click the extension icon to reconnect the bridge."}
                     sb.reply(response_path, result)
                     if not ready:
                         return
@@ -129,22 +129,22 @@ def call(op, params, confirmed=False):
     except OSError as error:
         if error.errno not in {errno.ENOENT, errno.ENXIO}:
             raise
-        raise ValueError("Pont Chrome indisponible. Clique sur l’extension dans ton onglet Drive.") from error
+        raise ValueError("Chrome bridge unavailable. Click the extension icon in your Drive tab.") from error
     finally:
         response_path.unlink(missing_ok=True)
 
 
 def install_host(extension_id, browsers="chrome", remove=False):
-    done = sb.register_host(HOST_NAME, "Pont local Google Drive pour Chrome", __file__, extension_id, browsers, remove)
+    done = sb.register_host(HOST_NAME, "Local Google Drive bridge for Chrome", __file__, extension_id, browsers, remove)
     if remove:
-        print("Pont retiré pour : " + (", ".join(done) or "aucun navigateur"))
+        print("Bridge removed for: " + (", ".join(done) or "no browser"))
     else:
-        print("Pont installé pour : " + (", ".join(done) or "aucun navigateur trouvé"))
-        print("Ouvre drive.google.com dans le navigateur et clique sur l’icône de l’extension.")
+        print("Bridge installed for: " + (", ".join(done) or "no browser found"))
+        print("Open drive.google.com in the browser and click the extension icon.")
 
 
 def parse_id(ref):
-    """ID ou lien Drive/Docs -> (id, type deviné ou None, gid ou None)."""
+    """Drive/Docs ID or link -> (id, guessed type or None, gid or None)."""
     ref = ref.strip()
     kind = next((k for frag, k in KINDS.items() if frag in ref), None)
     if "/folders/" in ref:
@@ -155,13 +155,13 @@ def parse_id(ref):
         return match.group(1), kind, gid.group(1) if gid else None
     if re.fullmatch(r"[A-Za-z0-9_-]{10,100}", ref):
         return ref, None, None
-    raise ValueError("Identifiant ou lien Drive non reconnu.")
+    raise ValueError("Drive ID or link not recognized.")
 
 
 def check(result):
     if result.get("ok") is not True:
         hint = result.get("hint") or result.get("detail")
-        raise ValueError(f"Erreur Drive : {result.get('error', 'inconnue')}" + (f" ({hint})" if hint else ""))
+        raise ValueError(f"Drive error: {result.get('error', 'unknown')}" + (f" ({hint})" if hint else ""))
     return result
 
 
@@ -210,29 +210,29 @@ def do_read(ref, fmt, gid, out, force_file=False):
 
 
 def confirm_write(action, target):
-    """Affiche l'action et attend « oui » sur le terminal. Sans terminal : refus."""
+    """Show the action and wait for \"yes\" on the terminal. Without a terminal: refuse."""
     try:
         tty = open("/dev/tty", "r+")
     except OSError:
-        raise ValueError("Écriture refusée : aucun terminal pour la confirmation. Lance la commande toi-même dans un terminal.")
+        raise ValueError("Write refused: no terminal available for confirmation. Run the command yourself in a terminal.")
     with tty:
-        tty.write(f"\nÉCRITURE GOOGLE DRIVE\n  action : {action}\n  cible  : {target}\nConfirmer ? Tape « oui » : ")
+        tty.write(f"\nGOOGLE DRIVE WRITE\n  action : {action}\n  target : {target}\nConfirm? Type \"yes\": ")
         tty.flush()
-        if tty.readline().strip().lower() != "oui":
-            raise ValueError("Écriture annulée.")
+        if tty.readline().strip().lower() not in {"yes", "y"}:
+            raise ValueError("Write cancelled.")
 
 
 def log_write(action, target, ok):
     CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
     with LOG.open("a", encoding="utf-8") as f:
-        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{action}\t{target}\t{'ok' if ok else 'echec'}\n")
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{action}\t{target}\t{'ok' if ok else 'failed'}\n")
     LOG.chmod(0o600)
 
 
 def write_op(args):
-    """Prépare et exécute une écriture, après drapeau --ecriture et confirmation."""
-    if not args.ecriture:
-        raise ValueError("Écriture désactivée. Ajoute --ecriture pour la demander (une confirmation « oui » sera exigée).")
+    """Prepare and run a write, after the --write flag and confirmation."""
+    if not args.write:
+        raise ValueError("Writing is disabled. Add --write to request it (a \"yes\" confirmation will be required).")
     cmd = args.command
     p, target = {}, ""
     if cmd in {"mkdir", "newdoc", "upload"}:
@@ -240,47 +240,47 @@ def write_op(args):
             p["parent"] = parse_id(args.parent)[0]
     if cmd == "mkdir":
         p["name"] = args.name
-        target = f"dossier « {args.name} »"
+        target = f"folder \"{args.name}\""
     elif cmd == "newdoc":
         p.update(name=args.name, kind=args.kind)
-        target = f"{args.kind} « {args.name} »"
+        target = f"{args.kind} \"{args.name}\""
     elif cmd == "upload":
         path = Path(args.file).expanduser()
         data = path.read_bytes()
         if len(data) > 700_000:
-            raise ValueError("Fichier trop gros pour l’écriture (700 Ko maximum, limite de Chrome sur les messages vers l’extension).")
+            raise ValueError("File too large to write (700 KB maximum, Chrome's limit on messages to the extension).")
         p.update(name=args.name or path.name, mime=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
                  base64=base64.b64encode(data).decode())
-        target = f"fichier « {p['name']} » ({len(data)} octets)"
+        target = f"file \"{p['name']}\" ({len(data)} bytes)"
     elif cmd == "rename":
         p.update(id=parse_id(args.ref)[0], name=args.name)
-        target = f"{p['id']} -> « {args.name} »"
+        target = f"{p['id']} -> \"{args.name}\""
     elif cmd == "move":
         p.update(id=parse_id(args.ref)[0], to=parse_id(args.to)[0])
-        if args.depuis:
-            p["from"] = parse_id(args.depuis)[0]
-        target = f"{p['id']} vers le dossier {p['to']}"
+        if args.from_folder:
+            p["from"] = parse_id(args.from_folder)[0]
+        target = f"{p['id']} to folder {p['to']}"
     elif cmd == "copy":
         p["id"] = parse_id(args.ref)[0]
         if args.name:
             p["name"] = args.name
         if args.parent:
             p["parent"] = parse_id(args.parent)[0]
-        target = f"copie de {p['id']}"
+        target = f"copy of {p['id']}"
     elif cmd == "trash":
         p["id"] = parse_id(args.ref)[0]
-        target = f"{p['id']} vers la corbeille (réversible)"
+        target = f"{p['id']} to the trash (reversible)"
     elif cmd == "replace":
         file_id, kind, _ = parse_id(args.ref)
         if kind not in {"doc", "sheet"}:
             kind = {"doc": "doc", "sheet": "sheet"}.get(args.kind)
         if not kind:
-            raise ValueError("Précise --kind doc ou sheet (ou donne le lien complet).")
+            raise ValueError("Specify --kind doc or sheet (or give the full link).")
         data = Path(args.file).expanduser().read_bytes()
         if len(data) > 700_000:
-            raise ValueError("Contenu trop gros pour l’écriture (700 Ko maximum).")
+            raise ValueError("Content too large to write (700 KB maximum).")
         p.update(id=file_id, kind=kind, base64=base64.b64encode(data).decode())
-        target = f"REMPLACE tout le contenu de {file_id} ({kind}) par {args.file} ({len(data)} octets), mise en forme perdue"
+        target = f"REPLACE the whole content of {file_id} ({kind}) with {args.file} ({len(data)} bytes), formatting lost"
     confirm_write(cmd, target)
     try:
         result = call(cmd, p, confirmed=True)
@@ -306,33 +306,33 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    ins = sub.add_parser("install", help="Enregistrer le pont dans le navigateur")
+    ins = sub.add_parser("install", help="Register the bridge in the browser")
     ins.add_argument("extension_id")
-    ins.add_argument("--browsers", default="chrome", help="chrome (défaut), chromium, edge, brave, arc, vivaldi, all ou une liste séparée par des virgules")
-    sub.add_parser("uninstall", help="Retirer le pont du navigateur").add_argument("--browsers", default="all")
-    pr = sub.add_parser("probe", help="Tester quels appels passent avec la session de l'onglet")
-    pr.add_argument("ref", nargs="?", help="Lien ou ID d'un Doc/Sheet à lire pour tester l'export (facultatif)")
-    s = sub.add_parser("search", help="Chercher des fichiers")
-    s.add_argument("query", help="Texte libre, ou requête Drive brute préfixée par raw: (ex: \"raw:mimeType='application/pdf' and trashed=false\")")
+    ins.add_argument("--browsers", default="chrome", help="chrome (default), chromium, edge, brave, arc, vivaldi, all, or a comma-separated list")
+    sub.add_parser("uninstall", help="Remove the bridge from the browser").add_argument("--browsers", default="all")
+    pr = sub.add_parser("probe", help="Test which calls work with the tab's session")
+    pr.add_argument("ref", nargs="?", help="Link or ID of a Doc/Sheet to read to test the export (optional)")
+    s = sub.add_parser("search", help="Search files")
+    s.add_argument("query", help="Free text, or a raw Drive query prefixed with raw: (e.g. \"raw:mimeType='application/pdf' and trashed=false\")")
     s.add_argument("--count", type=int, default=20)
     s.add_argument("--page-token")
     for name in ("meta",):
-        sub.add_parser(name, help="Métadonnées d'un fichier").add_argument("ref")
-    l = sub.add_parser("ls", help="Contenu d'un dossier")
+        sub.add_parser(name, help="File metadata").add_argument("ref")
+    l = sub.add_parser("ls", help="Folder contents")
     l.add_argument("ref")
     l.add_argument("--count", type=int, default=100)
     l.add_argument("--page-token")
-    r = sub.add_parser("read", help="Texte d'un Doc (txt), Sheet (csv), Slides (txt)")
+    r = sub.add_parser("read", help="Text of a Doc (txt), Sheet (csv), Slides (txt)")
     r.add_argument("ref")
     r.add_argument("--format", choices=["txt", "csv", "html", "md", "pdf"])
-    r.add_argument("--gid", help="Onglet d'un Sheet")
+    r.add_argument("--gid", help="Sheet tab")
     r.add_argument("--out")
-    d = sub.add_parser("download", help="Télécharger un fichier tel quel")
+    d = sub.add_parser("download", help="Download a file as is")
     d.add_argument("ref")
     d.add_argument("--out")
     for name in sorted(WRITE_COMMANDS):
-        w = sub.add_parser(name, help=f"ÉCRITURE : {name}")
-        w.add_argument("--ecriture", action="store_true", help="Obligatoire : demande une écriture (confirmation « oui » exigée)")
+        w = sub.add_parser(name, help=f"WRITE: {name}")
+        w.add_argument("--write", action="store_true", help="Required: request a write (a \"yes\" confirmation is required)")
         if name in {"mkdir", "newdoc"}:
             w.add_argument("name")
         if name == "newdoc":
@@ -341,14 +341,14 @@ def main():
             w.add_argument("file")
             w.add_argument("--name")
         if name in {"mkdir", "newdoc", "upload", "copy"}:
-            w.add_argument("--parent", help="Dossier de destination (ID ou lien)")
+            w.add_argument("--parent", help="Destination folder (ID or link)")
         if name == "rename":
             w.add_argument("ref")
             w.add_argument("name")
         if name == "move":
             w.add_argument("ref")
-            w.add_argument("to", help="Dossier de destination")
-            w.add_argument("--depuis", help="Dossier d'origine à quitter")
+            w.add_argument("to", help="Destination folder")
+            w.add_argument("--from", dest="from_folder", help="Source folder to move out of")
         if name == "copy":
             w.add_argument("ref")
             w.add_argument("--name")
@@ -356,7 +356,7 @@ def main():
             w.add_argument("ref")
         if name == "replace":
             w.add_argument("ref")
-            w.add_argument("file", help="Fichier texte (Doc) ou csv (Sheet) qui remplace TOUT le contenu")
+            w.add_argument("file", help="Text file (Doc) or csv (Sheet) that replaces ALL the content")
             w.add_argument("--kind", choices=["doc", "sheet"])
     args = parser.parse_args()
 
@@ -404,7 +404,7 @@ def main():
         elif args.command == "download":
             print(json.dumps(do_read(args.ref, None, None, args.out, force_file=True), ensure_ascii=False, indent=2))
     except (EOFError, TimeoutError):
-        parser.exit(1, "Le pont Chrome n’a pas répondu. Clique sur l’extension et réessaie.\n")
+        parser.exit(1, "The Chrome bridge did not answer. Click the extension icon and try again.\n")
     except (OSError, ValueError, struct.error) as error:
         parser.exit(1, f"{error}\n")
     return 0

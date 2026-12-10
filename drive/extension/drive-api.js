@@ -1,17 +1,17 @@
-// Exécutée par Chrome dans l'onglet drive.google.com (monde de la page), comme l'interface Drive.
-// Elle signe l'appel avec la session de l'onglet (en-tête SAPISIDHASH calculé sur place) puis renvoie la réponse.
-// Le cookie, la clé et la signature restent dans l'onglet : jamais renvoyés, jamais écrits.
-// Doit rester autonome : Chrome la sérialise.
+// Run by Chrome inside the drive.google.com tab (page world), like the Drive UI itself.
+// It signs the call with the tab's session (SAPISIDHASH header computed in place), then returns the response.
+// The cookie, the key and the signature stay in the tab: never sent back, never written.
+// Must stay self-contained: Chrome serializes it.
 export async function driveCall(spec) {
   const { method, path, query, jsonBody, mediaBase64, mediaType, metaJson } = spec;
-  // Garde-fous de dernier recours : aucun DELETE, aucune route de partage.
-  if (!['GET', 'POST', 'PATCH', 'PUT'].includes(method)) return { ok: false, error: 'methode_refusee' };
+  // Last-resort safeguards: no DELETE, no sharing route.
+  if (!['GET', 'POST', 'PATCH', 'PUT'].includes(method)) return { ok: false, error: 'method_refused' };
   if (!/^(upload\/)?drive\/v2internal\/files(\/[A-Za-z0-9_-]+(\/(copy|trash|touch))?)?$/.test(path)) {
-    return { ok: false, error: 'chemin_refuse' };
+    return { ok: false, error: 'path_refused' };
   }
-  if (location.origin !== 'https://drive.google.com') return { ok: false, error: 'onglet_hors_drive' };
+  if (location.origin !== 'https://drive.google.com') return { ok: false, error: 'tab_not_drive' };
 
-  // Clé d'API publique de l'interface Drive : lue dans la page elle-même.
+  // Public API key of the Drive UI: read from the page itself.
   let key = window.__driveChromeKey;
   if (!key) {
     const html = document.documentElement.innerHTML;
@@ -21,16 +21,16 @@ export async function driveCall(spec) {
     }
     if (key) window.__driveChromeKey = key;
   }
-  if (!key) return { ok: false, error: 'cle_api_introuvable', hint: "La page Drive n'expose pas sa clé : à adapter." };
+  if (!key) return { ok: false, error: 'api_key_not_found', hint: "The Drive page does not expose its key: needs adapting." };
 
   const sapisid = /(?:^|;\s*)(?:SAPISID|__Secure-3PAPISID)=([^;]+)/.exec(document.cookie)?.[1];
-  if (!sapisid) return { ok: false, error: 'session_introuvable', hint: 'Connecte-toi à Drive dans ce profil.' };
+  if (!sapisid) return { ok: false, error: 'session_not_found', hint: 'Sign in to Drive in this profile.' };
   const ts = Math.floor(Date.now() / 1000);
   const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(`${ts} ${sapisid} https://drive.google.com`));
   const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
   const params = new URLSearchParams({ key, ...(query || {}) });
-  // Variantes essayées dans l'ordre, seulement si Google répond « Origin doesn't match » (requête non traitée).
+  // Variants tried in order, only if Google answers "Origin doesn't match" (request not processed).
   const variants = [
     { name: 'clients6', host: 'https://clients6.google.com', extra: {} },
     { name: 'clients6+x-origin', host: 'https://clients6.google.com', extra: { 'X-Origin': 'https://drive.google.com', 'X-Referer': 'https://drive.google.com' } },
@@ -67,7 +67,7 @@ export async function driveCall(spec) {
     try {
       response = await fetch(`${v.host}/${path}?${params}`, { method, headers: { ...headers, ...v.extra }, body, credentials: 'include' });
     } catch (e) {
-      attempts.push(`${v.name}: reseau ${e?.name || ''}`.trim());
+      attempts.push(`${v.name}: network ${e?.name || ''}`.trim());
       continue;
     }
     const text = await response.text();
@@ -80,5 +80,5 @@ export async function driveCall(spec) {
       return { ok: false, error: `http_${response.status}`, detail, variant: v.name };
     }
   }
-  return { ok: false, error: 'origine_refusee', detail: attempts.join(' | '), page_origin: location.origin };
+  return { ok: false, error: 'origin_refused', detail: attempts.join(' | '), page_origin: location.origin };
 }

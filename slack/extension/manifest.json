@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Slack lecture locale",
+  "version": "2.1.0",
+  "description": "Recherche et lecture de messages Slack depuis le terminal, avec la session ouverte dans Chrome. Lecture seule.",
+  "permissions": ["nativeMessaging", "scripting", "storage"],
+  "host_permissions": ["https://app.slack.com/*", "https://files.slack.com/*", "https://*.slack.com/*"],
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "action": {"default_title": "Associer l'espace Slack de cet onglet"}
+}
